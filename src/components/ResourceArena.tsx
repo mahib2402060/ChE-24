@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatRelativeTime } from '../lib/format';
-import { supabase } from '../lib/supabase';
+import { logEditHistory, supabase } from '../lib/supabase';
 import type { ResourceItem, ResourceType } from '../types/database';
 import { inputCls, labelCls, ModalForm, primaryBtnCls, secondaryBtnCls } from './ModalForm';
 
@@ -96,13 +96,14 @@ export function ResourceArena({ resources, isCR, crName, onRefresh, onToast }: R
       description: description.trim() || null,
       resource_type: resourceType,
       url: cleanUrl,
-      uploaded_by: crName || 'CR',
+      ...(editing ? { updated_by: crName || 'CR' } : { uploaded_by: crName || 'CR', updated_by: crName || 'CR' }),
     };
     const res = editing
       ? await supabase.from('resources').update(payload).eq('id', editing.id)
       : await supabase.from('resources').insert(payload);
     setSaving(false);
     if (res.error) return onToast(res.error.message, 'error');
+    void logEditHistory('Resource Arena', editing ? 'updated' : 'created', payload.title, crName);
     setModalOpen(false);
     onToast(editing ? 'Resource updated!' : 'Resource shared live!', 'success');
     onRefresh();
@@ -112,6 +113,7 @@ export function ResourceArena({ resources, isCR, crName, onRefresh, onToast }: R
     if (!window.confirm(`Delete resource "${r.title}"?`)) return;
     const { error } = await supabase.from('resources').delete().eq('id', r.id);
     if (error) return onToast(error.message, 'error');
+    void logEditHistory('Resource Arena', 'deleted', r.title, crName);
     onToast('Resource removed', 'success');
     onRefresh();
   };
@@ -198,7 +200,11 @@ export function ResourceArena({ resources, isCR, crName, onRefresh, onToast }: R
                   </a>
                   <div className="flex items-center justify-between text-[11px] text-slate-400">
                     <span>
-                      By {r.uploaded_by} · {formatRelativeTime(r.created_at)}
+                      Added by <strong className="font-semibold text-slate-600 dark:text-slate-300">{r.uploaded_by}</strong>
+                      {r.updated_by && r.updated_by !== r.uploaded_by && (
+                        <> · Edited by <strong className="font-semibold text-slate-600 dark:text-slate-300">{r.updated_by}</strong></>
+                      )}
+                      {' · '}{formatRelativeTime(r.updated_at || r.created_at)}
                     </span>
                     {isCR && (
                       <div className="flex gap-1">

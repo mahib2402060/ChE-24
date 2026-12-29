@@ -11,6 +11,7 @@ import type {
   AppTab,
   AssignmentItem,
   ClassSettings,
+  EditHistoryEntry,
   FacultyMember,
   MoreSection,
   Poll,
@@ -34,10 +35,15 @@ interface MoreHubProps {
   pollVotes: PollVote[];
   quickLinks: QuickLink[];
   isCR: boolean;
+  crDisplayName: string;
+  crRole: 'cr' | 'co_cr' | null;
+  sessionUserId: string | null;
   sessionEmail: string | null;
+  editHistory: EditHistoryEntry[];
   canInstallPWA: boolean;
   onInstallPWA: () => void;
   onRefresh: () => void;
+  onProfileUpdated: () => void;
   onToast: (text: string, tone: 'success' | 'error') => void;
   onQuickJump: (tab: AppTab, sub?: 'class' | 'ct') => void;
 }
@@ -53,10 +59,15 @@ export function MoreHub({
   pollVotes,
   quickLinks,
   isCR,
+  crDisplayName,
+  crRole,
+  sessionUserId,
   sessionEmail,
+  editHistory,
   canInstallPWA,
   onInstallPWA,
   onRefresh,
+  onProfileUpdated,
   onToast,
   onQuickJump,
 }: MoreHubProps) {
@@ -65,6 +76,7 @@ export function MoreHub({
       <AssignmentsView
         assignments={assignments}
         isCR={isCR}
+        crName={crDisplayName}
         onBack={() => onChangeSection('menu')}
         onRefresh={onRefresh}
         onToast={onToast}
@@ -77,6 +89,7 @@ export function MoreHub({
       <FacultyView
         faculty={faculty}
         isCR={isCR}
+        crName={crDisplayName}
         onBack={() => onChangeSection('menu')}
         onRefresh={onRefresh}
         onToast={onToast}
@@ -92,6 +105,7 @@ export function MoreHub({
         pollVotes={pollVotes}
         quickLinks={quickLinks}
         isCR={isCR}
+        crName={crDisplayName}
         onBack={() => onChangeSection('menu')}
         onRefresh={onRefresh}
         onToast={onToast}
@@ -104,9 +118,14 @@ export function MoreHub({
       <CRAdminView
         settings={settings}
         isCR={isCR}
+        crDisplayName={crDisplayName}
+        crRole={crRole}
+        sessionUserId={sessionUserId}
         sessionEmail={sessionEmail}
+        editHistory={editHistory}
         onBack={() => onChangeSection('menu')}
         onRefresh={onRefresh}
+        onProfileUpdated={onProfileUpdated}
         onToast={onToast}
         onQuickJump={onQuickJump}
       />
@@ -139,8 +158,8 @@ export function MoreHub({
     },
     {
       id: 'admin' as MoreSection,
-      title: isCR ? 'CR Admin Panel (Active)' : 'CR Admin Login',
-      desc: isCR ? 'Edit class details, password & manage updates' : 'Sign in as Class Representative to edit content',
+      title: isCR ? `CR Admin Panel (${crDisplayName})` : 'CR Admin Login',
+      desc: isCR ? 'Edit display name, class details, password & view edit log' : '2 CR IDs supported · edits track who made each update',
       icon: isCR ? ShieldCheck : Shield,
       iconCls: isCR
         ? 'bg-emerald-600 text-white'

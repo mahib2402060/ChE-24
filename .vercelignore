@@ -1,0 +1,7 @@
+android
+supabase
+.github
+.env.local
+.env
+node_modules
+dist

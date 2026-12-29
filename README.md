@@ -13,10 +13,10 @@ A live, mobile-first **Class Representative (CR)** app built with **React, TypeS
 - **Class Polls & Quick Links**: Live anonymous voting (one vote per device) plus quick links to WhatsApp/Messenger, Drive, Classroom, and Student Portal.
 - **CR Admin Panel**: Protected login to post/edit/delete every section, rename the app/batch/semester live, and change the CR password.
 
-## Initial CR Admin Login
-- **Email**: `cr@classhub.app`
-- **Password**: `ClassCR@2026!`
-> Please sign in once inside **More → CR Admin Login** and change your password immediately.
+## CR Admin Logins (2 Separate IDs)
+- **CR 1 (Primary CR):** `cr1@classhub.app` / `ClassCR1@2026!`
+- **CR 2 (Co-CR):** `cr2@classhub.app` / `ClassCR2@2026!`
+> Each CR can sign in inside **More → CR Admin Login**, rename their display name (`CR 1` / `CR 2` → their real name), and change their own password. Every notice, class routine slot, CT update, resource, assignment, faculty entry, poll, quick link, and class setting automatically tracks who edited it, plus a live **Recent CR Edit History** log inside CR Admin.
 
 ## Local Development
 ```bash

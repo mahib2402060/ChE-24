@@ -21,6 +21,7 @@ interface LayoutProps {
   urgentCount: number;
   updatedCtCount: number;
   isCR: boolean;
+  crDisplayName: string;
   liveConnected: boolean;
   darkMode: boolean;
   onToggleDark: () => void;
@@ -44,6 +45,7 @@ export function Layout({
   urgentCount,
   updatedCtCount,
   isCR,
+  crDisplayName,
   liveConnected,
   darkMode,
   onToggleDark,
@@ -126,7 +128,7 @@ export function Layout({
             }`}
           >
             {isCR ? <ShieldCheck className="h-4 w-4" /> : <Shield className="h-4 w-4" />}
-            {isCR ? 'CR Mode Active' : 'CR Admin Login'}
+            {isCR ? `${crDisplayName} Active` : 'CR Admin Login'}
           </button>
         </div>
       </aside>
@@ -197,7 +199,7 @@ export function Layout({
                 aria-label="CR Admin Controls"
               >
                 {isCR ? <ShieldCheck className="h-4 w-4" /> : <Shield className="h-4 w-4" />}
-                <span className="hidden sm:inline">{isCR ? 'CR Active' : 'CR'}</span>
+                <span className="hidden sm:inline">{isCR ? crDisplayName : 'CR'}</span>
               </button>
             </div>
           </div>

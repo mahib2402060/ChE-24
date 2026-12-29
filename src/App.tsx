@@ -99,6 +99,7 @@ export default function App() {
         urgentCount={urgentCount}
         updatedCtCount={updatedCtCount}
         isCR={data.isCR}
+        crDisplayName={data.crDisplayName}
         liveConnected={data.liveConnected}
         darkMode={darkMode}
         onToggleDark={() => setDarkMode((d) => !d)}
@@ -154,6 +155,7 @@ export default function App() {
                 subTab={routineSubTab}
                 onChangeSubTab={setRoutineSubTab}
                 isCR={data.isCR}
+                crName={data.crDisplayName}
                 onRefresh={() => void data.refresh()}
                 onToast={showToast}
               />
@@ -179,10 +181,15 @@ export default function App() {
                 pollVotes={data.pollVotes}
                 quickLinks={data.quickLinks}
                 isCR={data.isCR}
+                crDisplayName={data.crDisplayName}
+                crRole={data.crRole}
+                sessionUserId={data.session?.user?.id ?? null}
                 sessionEmail={data.session?.user?.email ?? null}
+                editHistory={data.editHistory}
                 canInstallPWA={!!installPrompt}
                 onInstallPWA={() => void handleInstallPWA()}
                 onRefresh={() => void data.refresh()}
+                onProfileUpdated={() => void data.refreshCRProfile()}
                 onToast={showToast}
                 onQuickJump={handleSelectTab}
               />

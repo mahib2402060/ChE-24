@@ -13,7 +13,8 @@ import {
   Vote,
 } from 'lucide-react';
 import { useState } from 'react';
-import { getVoterToken, supabase } from '../lib/supabase';
+import { formatRelativeTime } from '../lib/format';
+import { getVoterToken, logEditHistory, supabase } from '../lib/supabase';
 import type { LinkCategory, Poll, PollOption, PollVote, QuickLink } from '../types/database';
 import { inputCls, labelCls, ModalForm, primaryBtnCls, secondaryBtnCls } from './ModalForm';
 
@@ -23,6 +24,7 @@ interface PollsLinksViewProps {
   pollVotes: PollVote[];
   quickLinks: QuickLink[];
   isCR: boolean;
+  crName: string;
   onBack: () => void;
   onRefresh: () => void;
   onToast: (text: string, tone: 'success' | 'error') => void;
@@ -42,6 +44,7 @@ export function PollsLinksView({
   pollVotes,
   quickLinks,
   isCR,
+  crName,
   onBack,
   onRefresh,
   onToast,
@@ -96,7 +99,7 @@ export function PollsLinksView({
     setSaving(true);
     const { data: poll, error } = await supabase
       .from('polls')
-      .insert({ question: question.trim(), is_active: true })
+      .insert({ question: question.trim(), is_active: true, updated_by: crName || 'CR' })
       .select()
       .single();
     if (error || !poll) {
@@ -112,6 +115,7 @@ export function PollsLinksView({
     );
     setSaving(false);
     if (optErr) return onToast(optErr.message, 'error');
+    void logEditHistory('Class Polls', 'created', question.trim(), crName);
     setPollModalOpen(false);
     setQuestion('');
     setOptionsText('');
@@ -120,8 +124,9 @@ export function PollsLinksView({
   };
 
   const togglePollActive = async (p: Poll) => {
-    const { error } = await supabase.from('polls').update({ is_active: !p.is_active }).eq('id', p.id);
+    const { error } = await supabase.from('polls').update({ is_active: !p.is_active, updated_by: crName || 'CR' }).eq('id', p.id);
     if (error) return onToast(error.message, 'error');
+    void logEditHistory('Class Polls', 'updated', `${!p.is_active ? 'Reopened' : 'Closed'}: ${p.question}`, crName);
     onToast(p.is_active ? 'Poll closed' : 'Poll reopened', 'success');
     onRefresh();
   };
@@ -130,6 +135,7 @@ export function PollsLinksView({
     if (!window.confirm(`Delete poll "${p.question}"?`)) return;
     const { error } = await supabase.from('polls').delete().eq('id', p.id);
     if (error) return onToast(error.message, 'error');
+    void logEditHistory('Class Polls', 'deleted', p.question, crName);
     onToast('Poll deleted', 'success');
     onRefresh();
   };
@@ -162,12 +168,14 @@ export function PollsLinksView({
       category: linkCat,
       description: linkDesc.trim() || null,
       sort_order: editingLink ? editingLink.sort_order : quickLinks.length + 1,
+      updated_by: crName || 'CR',
     };
     const res = editingLink
       ? await supabase.from('quick_links').update(payload).eq('id', editingLink.id)
       : await supabase.from('quick_links').insert(payload);
     setSaving(false);
     if (res.error) return onToast(res.error.message, 'error');
+    void logEditHistory('Quick Links', editingLink ? 'updated' : 'created', payload.title, crName);
     setLinkModalOpen(false);
     onToast(editingLink ? 'Quick link updated!' : 'Quick link added!', 'success');
     onRefresh();
@@ -177,6 +185,7 @@ export function PollsLinksView({
     if (!window.confirm(`Delete link "${l.title}"?`)) return;
     const { error } = await supabase.from('quick_links').delete().eq('id', l.id);
     if (error) return onToast(error.message, 'error');
+    void logEditHistory('Quick Links', 'deleted', l.title, crName);
     onToast('Link deleted', 'success');
     onRefresh();
   };
@@ -305,6 +314,9 @@ export function PollsLinksView({
                     );
                   })}
                 </div>
+                <p className="mt-3 text-[11px] text-slate-400">
+                  Edited by <strong className="font-semibold text-slate-600 dark:text-slate-300">{poll.updated_by || 'CR 1'}</strong> · {formatRelativeTime(poll.updated_at || poll.created_at)}
+                </p>
               </div>
             );
           })
@@ -360,6 +372,9 @@ export function PollsLinksView({
                     {l.description && (
                       <p className="truncate text-xs text-slate-500 dark:text-slate-400">{l.description}</p>
                     )}
+                    <p className="mt-0.5 text-[10px] text-slate-400">
+                      Edited by {l.updated_by || 'CR 1'}
+                    </p>
                   </div>
                 </a>
                 {isCR && (

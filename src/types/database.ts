@@ -5,6 +5,7 @@ export type CTStatus = 'scheduled' | 'updated' | 'postponed' | 'completed';
 export type ResourceType = 'slides' | 'notes' | 'pdf' | 'book' | 'video' | 'drive' | 'code';
 export type AssignmentPriority = 'high' | 'normal' | 'low';
 export type LinkCategory = 'group' | 'drive' | 'classroom' | 'portal' | 'other';
+export type EditAction = 'created' | 'updated' | 'deleted';
 
 export interface ClassSettings {
   id: number;
@@ -15,6 +16,7 @@ export interface ClassSettings {
   cr_name: string;
   cr_contact: string;
   updated_at: string;
+  updated_by: string;
 }
 
 export interface Notice {
@@ -27,6 +29,7 @@ export interface Notice {
   posted_by: string;
   created_at: string;
   updated_at: string;
+  updated_by: string;
 }
 
 export interface ClassRoutineSlot {
@@ -42,6 +45,7 @@ export interface ClassRoutineSlot {
   status: ClassStatus;
   note: string | null;
   updated_at: string;
+  updated_by: string;
 }
 
 export interface CTExam {
@@ -57,6 +61,7 @@ export interface CTExam {
   status: CTStatus;
   update_note: string | null;
   updated_at: string;
+  updated_by: string;
 }
 
 export interface ResourceItem {
@@ -68,6 +73,8 @@ export interface ResourceItem {
   url: string;
   uploaded_by: string;
   created_at: string;
+  updated_at: string;
+  updated_by: string;
 }
 
 export interface AssignmentItem {
@@ -81,6 +88,7 @@ export interface AssignmentItem {
   priority: AssignmentPriority;
   created_at: string;
   updated_at: string;
+  updated_by: string;
 }
 
 export interface FacultyMember {
@@ -95,6 +103,8 @@ export interface FacultyMember {
   room: string | null;
   office_hours: string | null;
   created_at: string;
+  updated_at: string;
+  updated_by: string;
 }
 
 export interface QuickLink {
@@ -105,6 +115,8 @@ export interface QuickLink {
   description: string | null;
   sort_order: number;
   created_at: string;
+  updated_at: string;
+  updated_by: string;
 }
 
 export interface Poll {
@@ -113,6 +125,8 @@ export interface Poll {
   is_active: boolean;
   closes_at: string | null;
   created_at: string;
+  updated_at: string;
+  updated_by: string;
 }
 
 export interface PollOption {
@@ -128,6 +142,15 @@ export interface PollVote {
   option_id: string;
   voter_token: string;
   created_at: string;
+}
+
+export interface EditHistoryEntry {
+  id: string;
+  section: string;
+  action: EditAction;
+  item_title: string;
+  edited_by: string;
+  edited_at: string;
 }
 
 export type AppTab = 'home' | 'notices' | 'routine' | 'resources' | 'more';

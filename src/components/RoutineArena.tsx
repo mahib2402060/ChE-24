@@ -15,11 +15,12 @@ import {
   DAY_NAMES,
   DAY_SHORT,
   formatDateCountdown,
+  formatRelativeTime,
   formatShortDate,
   formatTime12,
   timeToMinutes,
 } from '../lib/format';
-import { supabase } from '../lib/supabase';
+import { logEditHistory, supabase } from '../lib/supabase';
 import type { ClassRoutineSlot, ClassStatus, ClassType, CTExam, CTStatus } from '../types/database';
 import { inputCls, labelCls, ModalForm, primaryBtnCls, secondaryBtnCls } from './ModalForm';
 
@@ -29,6 +30,7 @@ interface RoutineArenaProps {
   subTab: 'class' | 'ct';
   onChangeSubTab: (tab: 'class' | 'ct') => void;
   isCR: boolean;
+  crName: string;
   onRefresh: () => void;
   onToast: (text: string, tone: 'success' | 'error') => void;
 }
@@ -51,6 +53,7 @@ export function RoutineArena({
   subTab,
   onChangeSubTab,
   isCR,
+  crName,
   onRefresh,
   onToast,
 }: RoutineArenaProps) {
@@ -144,6 +147,7 @@ export function RoutineArena({
       class_type: cType,
       status: cStatus,
       note: cNote.trim() || null,
+      updated_by: crName || 'CR',
     };
     const res = editingClass
       ? await supabase.from('class_routine').update(payload).eq('id', editingClass.id)
@@ -153,6 +157,7 @@ export function RoutineArena({
       onToast(res.error.message, 'error');
       return;
     }
+    void logEditHistory('Class Routine', editingClass ? 'updated' : 'created', `${payload.course_code} (${DAY_SHORT[cDay]})`, crName);
     setSelectedDay(cDay);
     setClassModalOpen(false);
     onToast(editingClass ? 'Class slot updated!' : 'Class added to routine!', 'success');
@@ -163,6 +168,7 @@ export function RoutineArena({
     if (!window.confirm(`Delete ${slot.course_code} on ${DAY_NAMES[slot.day_of_week]}?`)) return;
     const { error } = await supabase.from('class_routine').delete().eq('id', slot.id);
     if (error) return onToast(error.message, 'error');
+    void logEditHistory('Class Routine', 'deleted', `${slot.course_code} (${DAY_SHORT[slot.day_of_week]})`, crName);
     onToast('Class slot removed', 'success');
     onRefresh();
   };
@@ -211,6 +217,7 @@ export function RoutineArena({
       marks: ctMarks ? Number(ctMarks) : null,
       status: ctStatus,
       update_note: ctNote.trim() || null,
+      updated_by: crName || 'CR',
     };
     const res = editingCT
       ? await supabase.from('ct_routine').update(payload).eq('id', editingCT.id)
@@ -220,6 +227,7 @@ export function RoutineArena({
       onToast(res.error.message, 'error');
       return;
     }
+    void logEditHistory('CT Routine', editingCT ? 'updated' : 'created', `${payload.course_code} ${payload.ct_label}`, crName);
     setCtModalOpen(false);
     onToast(editingCT ? 'CT schedule updated!' : 'CT added to routine!', 'success');
     onRefresh();
@@ -229,6 +237,7 @@ export function RoutineArena({
     if (!window.confirm(`Delete ${ct.course_code} ${ct.ct_label}?`)) return;
     const { error } = await supabase.from('ct_routine').delete().eq('id', ct.id);
     if (error) return onToast(error.message, 'error');
+    void logEditHistory('CT Routine', 'deleted', `${ct.course_code} ${ct.ct_label}`, crName);
     onToast('CT removed', 'success');
     onRefresh();
   };
@@ -394,26 +403,31 @@ export function RoutineArena({
                       </p>
                     )}
 
-                    {isCR && (
-                      <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
-                        <button
-                          type="button"
-                          onClick={() => openEditClass(slot)}
-                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-brand-600 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-500/15"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void deleteClass(slot)}
-                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          Delete
-                        </button>
-                      </div>
-                    )}
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-slate-400 dark:border-slate-800">
+                      <span>
+                        Edited by <strong className="font-semibold text-slate-600 dark:text-slate-300">{slot.updated_by || 'CR 1'}</strong> · {formatRelativeTime(slot.updated_at)}
+                      </span>
+                      {isCR && (
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openEditClass(slot)}
+                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-brand-600 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-500/15"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void deleteClass(slot)}
+                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 );
               })
@@ -523,26 +537,31 @@ export function RoutineArena({
                     </div>
                   )}
 
-                  {isCR && (
-                    <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
-                      <button
-                        type="button"
-                        onClick={() => openEditCT(ct)}
-                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-brand-600 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-500/15"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Edit / Mark Updated
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void deleteCT(ct)}
-                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Delete
-                      </button>
-                    </div>
-                  )}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-slate-400 dark:border-slate-800">
+                    <span>
+                      Edited by <strong className="font-semibold text-slate-600 dark:text-slate-300">{ct.updated_by || 'CR 1'}</strong> · {formatRelativeTime(ct.updated_at)}
+                    </span>
+                    {isCR && (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditCT(ct)}
+                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-brand-600 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-500/15"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit / Mark Updated
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void deleteCT(ct)}
+                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Delete
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </article>
               );
             })

@@ -1,13 +1,14 @@
 import { ArrowLeft, CheckCircle2, Circle, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { formatDateTimeLocal, formatDueCountdown } from '../lib/format';
-import { supabase } from '../lib/supabase';
+import { formatDateTimeLocal, formatDueCountdown, formatRelativeTime } from '../lib/format';
+import { logEditHistory, supabase } from '../lib/supabase';
 import type { AssignmentItem, AssignmentPriority } from '../types/database';
 import { inputCls, labelCls, ModalForm, primaryBtnCls, secondaryBtnCls } from './ModalForm';
 
 interface AssignmentsViewProps {
   assignments: AssignmentItem[];
   isCR: boolean;
+  crName: string;
   onBack: () => void;
   onRefresh: () => void;
   onToast: (text: string, tone: 'success' | 'error') => void;
@@ -23,7 +24,7 @@ function loadDone(): Record<string, boolean> {
   }
 }
 
-export function AssignmentsView({ assignments, isCR, onBack, onRefresh, onToast }: AssignmentsViewProps) {
+export function AssignmentsView({ assignments, isCR, crName, onBack, onRefresh, onToast }: AssignmentsViewProps) {
   const [doneMap, setDoneMap] = useState<Record<string, boolean>>(() => loadDone());
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<AssignmentItem | null>(null);
@@ -86,12 +87,14 @@ export function AssignmentsView({ assignments, isCR, onBack, onRefresh, onToast 
       submission_mode: submissionMode.trim() || 'Google Classroom',
       submission_url: cleanUrl,
       priority,
+      updated_by: crName || 'CR',
     };
     const res = editing
       ? await supabase.from('assignments').update(payload).eq('id', editing.id)
       : await supabase.from('assignments').insert(payload);
     setSaving(false);
     if (res.error) return onToast(res.error.message, 'error');
+    void logEditHistory('Assignments', editing ? 'updated' : 'created', `${payload.course_code}: ${payload.title}`, crName);
     setModalOpen(false);
     onToast(editing ? 'Assignment updated!' : 'Assignment added!', 'success');
     onRefresh();
@@ -101,6 +104,7 @@ export function AssignmentsView({ assignments, isCR, onBack, onRefresh, onToast 
     if (!window.confirm(`Delete assignment "${a.title}"?`)) return;
     const { error } = await supabase.from('assignments').delete().eq('id', a.id);
     if (error) return onToast(error.message, 'error');
+    void logEditHistory('Assignments', 'deleted', `${a.course_code}: ${a.title}`, crName);
     onToast('Assignment removed', 'success');
     onRefresh();
   };
@@ -209,6 +213,7 @@ export function AssignmentsView({ assignments, isCR, onBack, onRefresh, onToast 
                     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
                       <span>
                         Due {new Date(a.due_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · {a.submission_mode}
+                        {' · '}Edited by <strong className="font-semibold text-slate-700 dark:text-slate-200">{a.updated_by || 'CR 1'}</strong> ({formatRelativeTime(a.updated_at)})
                       </span>
                       <div className="flex items-center gap-2">
                         {a.submission_url && (

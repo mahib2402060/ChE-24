@@ -1,7 +1,7 @@
 import { Bell, Pencil, Pin, Plus, Search, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatRelativeTime } from '../lib/format';
-import { supabase } from '../lib/supabase';
+import { logEditHistory, supabase } from '../lib/supabase';
 import type { Notice, NoticeCategory } from '../types/database';
 import { inputCls, labelCls, ModalForm, primaryBtnCls, secondaryBtnCls } from './ModalForm';
 
@@ -86,7 +86,7 @@ export function NoticeArena({ notices, isCR, crName, onRefresh, onToast }: Notic
       category,
       course_code: courseCode.trim().toUpperCase() || null,
       is_pinned: isPinned,
-      posted_by: crName || 'CR',
+      ...(editing ? { updated_by: crName || 'CR' } : { posted_by: crName || 'CR', updated_by: crName || 'CR' }),
     };
 
     const res = editing
@@ -98,17 +98,22 @@ export function NoticeArena({ notices, isCR, crName, onRefresh, onToast }: Notic
       onToast(res.error.message, 'error');
       return;
     }
+    void logEditHistory('Notice Arena', editing ? 'updated' : 'created', payload.title, crName);
     setModalOpen(false);
     onToast(editing ? 'Notice updated!' : 'Notice published live!', 'success');
     onRefresh();
   };
 
   const togglePin = async (n: Notice) => {
-    const { error } = await supabase.from('notices').update({ is_pinned: !n.is_pinned }).eq('id', n.id);
+    const { error } = await supabase
+      .from('notices')
+      .update({ is_pinned: !n.is_pinned, updated_by: crName || 'CR' })
+      .eq('id', n.id);
     if (error) {
       onToast(error.message, 'error');
       return;
     }
+    void logEditHistory('Notice Arena', 'updated', `${!n.is_pinned ? 'Pinned' : 'Unpinned'}: ${n.title}`, crName);
     onToast(n.is_pinned ? 'Notice unpinned' : 'Notice pinned to top', 'success');
     onRefresh();
   };
@@ -120,6 +125,7 @@ export function NoticeArena({ notices, isCR, crName, onRefresh, onToast }: Notic
       onToast(error.message, 'error');
       return;
     }
+    void logEditHistory('Notice Arena', 'deleted', n.title, crName);
     onToast('Notice deleted', 'success');
     onRefresh();
   };
@@ -203,7 +209,15 @@ export function NoticeArena({ notices, isCR, crName, onRefresh, onToast }: Notic
               </p>
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                <span>Posted by {n.posted_by}</span>
+                <span>
+                  Posted by <strong className="font-semibold text-slate-700 dark:text-slate-200">{n.posted_by}</strong>
+                  {n.updated_by && (n.updated_by !== n.posted_by || new Date(n.updated_at).getTime() - new Date(n.created_at).getTime() > 5000) && (
+                    <>
+                      {' · '}Edited by <strong className="font-semibold text-slate-700 dark:text-slate-200">{n.updated_by}</strong>{' '}
+                      ({formatRelativeTime(n.updated_at)})
+                    </>
+                  )}
+                </span>
                 {isCR && (
                   <div className="flex items-center gap-1.5">
                     <button

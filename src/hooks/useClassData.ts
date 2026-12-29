@@ -6,6 +6,7 @@ import type {
   ClassRoutineSlot,
   ClassSettings,
   CTExam,
+  EditHistoryEntry,
   FacultyMember,
   Notice,
   Poll,
@@ -22,8 +23,9 @@ const DEFAULT_SETTINGS: ClassSettings = {
   department: 'Department of CSE',
   semester: 'Spring 2027',
   cr_name: 'Class Representative',
-  cr_contact: 'cr@classhub.app',
+  cr_contact: 'cr1@classhub.app · cr2@classhub.app',
   updated_at: new Date().toISOString(),
+  updated_by: 'CR 1',
 };
 
 export function useClassData() {
@@ -42,10 +44,23 @@ export function useClassData() {
   const [polls, setPolls] = useState<Poll[]>([]);
   const [pollOptions, setPollOptions] = useState<PollOption[]>([]);
   const [pollVotes, setPollVotes] = useState<PollVote[]>([]);
+  const [editHistory, setEditHistory] = useState<EditHistoryEntry[]>([]);
 
   const [session, setSession] = useState<Session | null>(null);
   const [isCR, setIsCR] = useState(false);
   const [crDisplayName, setCrDisplayName] = useState('CR');
+  const [crRole, setCrRole] = useState<'cr' | 'co_cr' | null>(null);
+
+  const fetchEditHistory = useCallback(async () => {
+    const { data, error: hErr } = await supabase
+      .from('edit_history')
+      .select('*')
+      .order('edited_at', { ascending: false })
+      .limit(30);
+    if (!hErr && data) {
+      setEditHistory(data as EditHistoryEntry[]);
+    }
+  }, []);
 
   const fetchAll = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -131,26 +146,35 @@ export function useClassData() {
     }
   }, []);
 
-  const checkCRStatus = useCallback(async (activeSession: Session | null) => {
-    if (!activeSession?.user) {
-      setIsCR(false);
-      setCrDisplayName('CR');
-      return;
-    }
-    const { data, error: crErr } = await supabase
-      .from('cr_admins')
-      .select('display_name, role')
-      .eq('user_id', activeSession.user.id)
-      .maybeSingle();
+  const checkCRStatus = useCallback(
+    async (activeSession: Session | null) => {
+      if (!activeSession?.user) {
+        setIsCR(false);
+        setCrDisplayName('CR');
+        setCrRole(null);
+        setEditHistory([]);
+        return;
+      }
+      const { data, error: crErr } = await supabase
+        .from('cr_admins')
+        .select('display_name, role')
+        .eq('user_id', activeSession.user.id)
+        .maybeSingle();
 
-    if (!crErr && data) {
-      setIsCR(true);
-      setCrDisplayName(data.display_name || 'CR');
-    } else {
-      setIsCR(false);
-      setCrDisplayName('CR');
-    }
-  }, []);
+      if (!crErr && data) {
+        setIsCR(true);
+        setCrDisplayName(data.display_name || 'CR');
+        setCrRole((data.role as 'cr' | 'co_cr') || 'cr');
+        void fetchEditHistory();
+      } else {
+        setIsCR(false);
+        setCrDisplayName('CR');
+        setCrRole(null);
+        setEditHistory([]);
+      }
+    },
+    [fetchEditHistory]
+  );
 
   useEffect(() => {
     void fetchAll(false);
@@ -165,7 +189,6 @@ export function useClassData() {
       void checkCRStatus(nextSession);
     });
 
-    // Realtime live sync channel
     const channel = supabase
       .channel('classhub-live-sync')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'class_settings' }, () => void fetchAll(true))
@@ -179,6 +202,7 @@ export function useClassData() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'polls' }, () => void fetchAll(true))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'poll_options' }, () => void fetchAll(true))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'poll_votes' }, () => void fetchAll(true))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'edit_history' }, () => void fetchEditHistory())
       .subscribe((status) => {
         setLiveConnected(status === 'SUBSCRIBED');
       });
@@ -187,7 +211,7 @@ export function useClassData() {
       authListener.subscription.unsubscribe();
       void supabase.removeChannel(channel);
     };
-  }, [fetchAll, checkCRStatus]);
+  }, [fetchAll, checkCRStatus, fetchEditHistory]);
 
   return {
     loading,
@@ -204,9 +228,15 @@ export function useClassData() {
     polls,
     pollOptions,
     pollVotes,
+    editHistory,
     session,
     isCR,
     crDisplayName,
-    refresh: () => fetchAll(true),
+    crRole,
+    refresh: () => {
+      void fetchAll(true);
+      if (isCR) void fetchEditHistory();
+    },
+    refreshCRProfile: () => checkCRStatus(session),
   };
 }

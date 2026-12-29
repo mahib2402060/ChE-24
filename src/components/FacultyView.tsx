@@ -1,18 +1,20 @@
 import { ArrowLeft, Clock, Copy, Mail, MapPin, Pencil, Phone, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { formatRelativeTime } from '../lib/format';
+import { logEditHistory, supabase } from '../lib/supabase';
 import type { FacultyMember } from '../types/database';
 import { inputCls, labelCls, ModalForm, primaryBtnCls, secondaryBtnCls } from './ModalForm';
 
 interface FacultyViewProps {
   faculty: FacultyMember[];
   isCR: boolean;
+  crName: string;
   onBack: () => void;
   onRefresh: () => void;
   onToast: (text: string, tone: 'success' | 'error') => void;
 }
 
-export function FacultyView({ faculty, isCR, onBack, onRefresh, onToast }: FacultyViewProps) {
+export function FacultyView({ faculty, isCR, crName, onBack, onRefresh, onToast }: FacultyViewProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<FacultyMember | null>(null);
   const [saving, setSaving] = useState(false);
@@ -68,12 +70,14 @@ export function FacultyView({ faculty, isCR, onBack, onRefresh, onToast }: Facul
       phone: phone.trim() || null,
       room: room.trim() || null,
       office_hours: officeHours.trim() || null,
+      updated_by: crName || 'CR',
     };
     const res = editing
       ? await supabase.from('faculty').update(payload).eq('id', editing.id)
       : await supabase.from('faculty').insert(payload);
     setSaving(false);
     if (res.error) return onToast(res.error.message, 'error');
+    void logEditHistory('Faculty Directory', editing ? 'updated' : 'created', `${payload.course_code}: ${payload.teacher_name}`, crName);
     setModalOpen(false);
     onToast(editing ? 'Faculty entry updated!' : 'Faculty added!', 'success');
     onRefresh();
@@ -83,6 +87,7 @@ export function FacultyView({ faculty, isCR, onBack, onRefresh, onToast }: Facul
     if (!window.confirm(`Delete ${f.teacher_name} (${f.course_code})?`)) return;
     const { error } = await supabase.from('faculty').delete().eq('id', f.id);
     if (error) return onToast(error.message, 'error');
+    void logEditHistory('Faculty Directory', 'deleted', `${f.course_code}: ${f.teacher_name}`, crName);
     onToast('Entry removed', 'success');
     onRefresh();
   };
@@ -206,6 +211,9 @@ export function FacultyView({ faculty, isCR, onBack, onRefresh, onToast }: Facul
                 </div>
               )}
             </div>
+            <p className="mt-2 text-[11px] text-slate-400">
+              Edited by <strong className="font-semibold text-slate-600 dark:text-slate-300">{f.updated_by || 'CR 1'}</strong> · {formatRelativeTime(f.updated_at || f.created_at)}
+            </p>
           </article>
         ))}
       </div>

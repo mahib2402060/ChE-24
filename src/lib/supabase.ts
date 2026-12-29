@@ -15,6 +15,24 @@ export const supabase = createClient(supabaseUrl || '', supabaseKey || '', {
   },
 });
 
+export async function logEditHistory(
+  section: string,
+  action: 'created' | 'updated' | 'deleted',
+  itemTitle: string,
+  editedBy: string
+): Promise<void> {
+  try {
+    await supabase.from('edit_history').insert({
+      section,
+      action,
+      item_title: itemTitle.slice(0, 120),
+      edited_by: editedBy || 'CR',
+    });
+  } catch {
+    // Non-blocking audit log
+  }
+}
+
 const VOTER_TOKEN_KEY = 'classhub_voter_token_v1';
 
 export function getVoterToken(): string {

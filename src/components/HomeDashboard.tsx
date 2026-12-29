@@ -312,6 +312,12 @@ export function HomeDashboard({
               <p className="mt-1.5 line-clamp-3 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
                 {pinnedNotice.body}
               </p>
+              <p className="mt-2.5 text-[11px] font-medium text-slate-400">
+                Posted by <span className="font-semibold text-slate-600 dark:text-slate-300">{pinnedNotice.posted_by}</span>
+                {pinnedNotice.updated_by && pinnedNotice.updated_by !== pinnedNotice.posted_by && (
+                  <> · Edited by <span className="font-semibold text-slate-600 dark:text-slate-300">{pinnedNotice.updated_by}</span></>
+                )}
+              </p>
             </div>
           ) : (
             <p className="mt-3 text-sm text-slate-500">No notices posted yet.</p>
@@ -378,6 +384,9 @@ export function HomeDashboard({
                   Update: {nextCT.update_note}
                 </p>
               )}
+              <p className="mt-2.5 text-[11px] font-medium text-slate-400">
+                Updated by <span className="font-semibold text-slate-600 dark:text-slate-300">{nextCT.updated_by || 'CR 1'}</span>
+              </p>
             </div>
           ) : (
             <p className="mt-3 text-sm text-slate-500">No upcoming CTs right now.</p>
