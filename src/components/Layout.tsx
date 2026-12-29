@@ -1,5 +1,6 @@
 import {
   Bell,
+  BellRing,
   BookOpen,
   CalendarClock,
   GraduationCap,
@@ -22,9 +23,11 @@ interface LayoutProps {
   updatedCtCount: number;
   isCR: boolean;
   crDisplayName: string;
+  alertsEnabled: boolean;
   liveConnected: boolean;
   darkMode: boolean;
   onToggleDark: () => void;
+  onOpenAlerts: () => void;
   onOpenCR: () => void;
   onRefresh: () => void;
   children: ReactNode;
@@ -46,9 +49,11 @@ export function Layout({
   updatedCtCount,
   isCR,
   crDisplayName,
+  alertsEnabled,
   liveConnected,
   darkMode,
   onToggleDark,
+  onOpenAlerts,
   onOpenCR,
   onRefresh,
   children,
@@ -170,6 +175,22 @@ export function Layout({
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onOpenAlerts}
+                className={`relative rounded-xl p-2 transition ${
+                  alertsEnabled
+                    ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300'
+                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+                }`}
+                title="Notifications & Vibration"
+                aria-label="Notifications and Vibration"
+              >
+                {alertsEnabled ? <BellRing className="h-4.5 w-4.5" /> : <Bell className="h-4.5 w-4.5" />}
+                {alertsEnabled && (
+                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900" />
+                )}
+              </button>
               <button
                 type="button"
                 onClick={onRefresh}

@@ -1,4 +1,5 @@
 import {
+  BellRing,
   CheckSquare,
   ChevronRight,
   Download,
@@ -40,6 +41,8 @@ interface MoreHubProps {
   sessionUserId: string | null;
   sessionEmail: string | null;
   editHistory: EditHistoryEntry[];
+  alertsEnabled: boolean;
+  onOpenAlerts: () => void;
   canInstallPWA: boolean;
   onInstallPWA: () => void;
   onRefresh: () => void;
@@ -64,6 +67,8 @@ export function MoreHub({
   sessionUserId,
   sessionEmail,
   editHistory,
+  alertsEnabled,
+  onOpenAlerts,
   canInstallPWA,
   onInstallPWA,
   onRefresh,
@@ -189,6 +194,33 @@ export function MoreHub({
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
+        <button
+          type="button"
+          onClick={onOpenAlerts}
+          className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-xs transition hover:border-amber-300 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900"
+        >
+          <div className="flex items-center gap-3.5">
+            <div
+              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
+                alertsEnabled
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
+              }`}
+            >
+              <BellRing className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                {alertsEnabled ? 'Alerts & Vibration (On)' : 'Alerts & Vibration'}
+              </div>
+              <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                CT & Routine reminders with vibrate patterns
+              </div>
+            </div>
+          </div>
+          <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" />
+        </button>
+
         {cards.map(({ id, title, desc, icon: Icon, iconCls }) => (
           <button
             key={id}

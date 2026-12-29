@@ -1,5 +1,7 @@
 import {
   AlertTriangle,
+  Bell,
+  BellRing,
   CalendarClock,
   Clock,
   Coffee,
@@ -40,6 +42,8 @@ interface RoutineArenaProps {
   onChangeSubTab: (tab: 'class' | 'ct') => void;
   studentPortal: Subsection;
   onChangePortal: (portal: Subsection) => void;
+  alertsEnabled: boolean;
+  onOpenAlerts: () => void;
   isCR: boolean;
   crName: string;
   onRefresh: () => void;
@@ -80,6 +84,8 @@ export function RoutineArena({
   onChangeSubTab,
   studentPortal,
   onChangePortal,
+  alertsEnabled,
+  onOpenAlerts,
   isCR,
   crName,
   onRefresh,
@@ -365,11 +371,25 @@ export function RoutineArena({
             <Users className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
             Routine Portal
           </div>
-          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-            {studentPortal === 'A1' && 'Showing A1 classes (shared + A1 labs)'}
-            {studentPortal === 'A2' && 'Showing A2 classes (shared + A2 labs)'}
-            {studentPortal === 'ALL' && 'Showing both A1 & A2 schedules'}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="hidden text-[11px] font-medium text-slate-500 dark:text-slate-400 sm:inline">
+              {studentPortal === 'A1' && 'Showing A1 classes (shared + A1 labs)'}
+              {studentPortal === 'A2' && 'Showing A2 classes (shared + A2 labs)'}
+              {studentPortal === 'ALL' && 'Showing both A1 & A2 schedules'}
+            </span>
+            <button
+              type="button"
+              onClick={onOpenAlerts}
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                alertsEnabled
+                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+                  : 'bg-brand-50 text-brand-700 hover:bg-brand-100 dark:bg-brand-500/15 dark:text-brand-300'
+              }`}
+            >
+              {alertsEnabled ? <BellRing className="h-3 w-3" /> : <Bell className="h-3 w-3" />}
+              {alertsEnabled ? 'Alerts On' : 'Enable Alerts'}
+            </button>
+          </div>
         </div>
         <div className="mt-2.5 grid grid-cols-3 gap-2">
           <button

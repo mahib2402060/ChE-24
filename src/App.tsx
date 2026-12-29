@@ -1,5 +1,6 @@
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { AlertsModal } from './components/AlertsModal';
 import { HomeDashboard } from './components/HomeDashboard';
 import { Layout } from './components/Layout';
 import { MoreHub } from './components/MoreHub';
@@ -7,7 +8,15 @@ import { NoticeArena } from './components/NoticeArena';
 import { ResourceArena } from './components/ResourceArena';
 import { RoutineArena } from './components/RoutineArena';
 import { Toast, type ToastMessage } from './components/Toast';
-import { useClassData } from './hooks/useClassData';
+import { useClassData, type RealtimeAlertEvent } from './hooks/useClassData';
+import {
+  checkWebDueAlerts,
+  fireAlertNotification,
+  loadAlertSettings,
+  saveAlertSettings,
+  syncNativeScheduledNotifications,
+  type AlertSettings,
+} from './lib/notifications';
 import type { AppTab, MoreSection, Subsection } from './types/database';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -16,13 +25,15 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export default function App() {
-  const data = useClassData();
-
   const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [routineSubTab, setRoutineSubTab] = useState<'class' | 'ct'>('class');
   const [moreSection, setMoreSection] = useState<MoreSection>('menu');
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [alertsModalOpen, setAlertsModalOpen] = useState(false);
+
+  const [alertSettings, setAlertSettings] = useState<AlertSettings>(() => loadAlertSettings());
+
   const [studentPortal, setStudentPortal] = useState<Subsection>(() => {
     try {
       const saved = localStorage.getItem('classhub_student_portal_v1');
@@ -33,15 +44,6 @@ export default function App() {
     return 'A1';
   });
 
-  const handleChangePortal = useCallback((portal: Subsection) => {
-    setStudentPortal(portal);
-    try {
-      localStorage.setItem('classhub_student_portal_v1', portal);
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('classhub_theme');
@@ -51,6 +53,85 @@ export default function App() {
       return false;
     }
   });
+
+  const showToast = useCallback((text: string, tone: 'success' | 'error') => {
+    const id = Date.now();
+    setToast({ id, text, tone });
+    window.setTimeout(() => {
+      setToast((curr) => (curr?.id === id ? null : curr));
+    }, 3500);
+  }, []);
+
+  const handleRealtimeChange = useCallback(
+    (evt: RealtimeAlertEvent) => {
+      if (!alertSettings.enabled || !alertSettings.liveUpdateAlerts) return;
+      const rec = evt.record;
+      const recSub = (rec.subsection as string) || 'ALL';
+      const matchesPortal = studentPortal === 'ALL' || recSub === 'ALL' || recSub === studentPortal;
+
+      if (evt.table === 'ct_routine' && matchesPortal && alertSettings.ctAlerts) {
+        const code = String(rec.course_code || 'CT');
+        const label = String(rec.ct_label || 'CT');
+        const status = String(rec.status || 'updated');
+        const note = rec.update_note ? ` — ${String(rec.update_note)}` : '';
+        const title = evt.eventType === 'INSERT' ? `New CT Added: ${code} ${label}` : `CT ${status.toUpperCase()}: ${code} ${label}`;
+        const body = `${String(rec.course_title || '')}${note}`;
+        void fireAlertNotification({
+          title,
+          body,
+          kind: 'ct',
+          tag: `live-ct-${String(rec.id || Date.now())}`,
+          vibrate: alertSettings.vibration,
+        });
+        showToast(title, 'success');
+      } else if (evt.table === 'class_routine' && matchesPortal && alertSettings.routineAlerts) {
+        const status = String(rec.status || 'scheduled');
+        if (evt.eventType === 'UPDATE' && (status === 'rescheduled' || status === 'cancelled')) {
+          const code = String(rec.course_code || 'Class');
+          const title = `Class ${status.toUpperCase()}: ${code}`;
+          const body = String(rec.note || rec.course_title || 'Routine updated by CR');
+          void fireAlertNotification({
+            title,
+            body,
+            kind: 'routine',
+            tag: `live-cls-${String(rec.id || Date.now())}`,
+            vibrate: alertSettings.vibration,
+          });
+          showToast(title, 'success');
+        }
+      } else if (evt.table === 'notices' && evt.eventType === 'INSERT') {
+        const cat = String(rec.category || 'general');
+        if (cat === 'urgent' || cat === 'exam') {
+          const title = `${cat === 'exam' ? 'Exam Notice' : 'Urgent Notice'}: ${String(rec.title || 'New notice')}`;
+          void fireAlertNotification({
+            title,
+            body: String(rec.body || '').slice(0, 120),
+            kind: 'ct',
+            tag: `live-notice-${String(rec.id || Date.now())}`,
+            vibrate: alertSettings.vibration,
+          });
+          showToast(title, 'success');
+        }
+      }
+    },
+    [alertSettings, studentPortal, showToast]
+  );
+
+  const data = useClassData(handleRealtimeChange);
+
+  const handleChangePortal = useCallback((portal: Subsection) => {
+    setStudentPortal(portal);
+    try {
+      localStorage.setItem('classhub_student_portal_v1', portal);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleChangeAlerts = useCallback((next: AlertSettings) => {
+    setAlertSettings(next);
+    saveAlertSettings(next);
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
@@ -70,13 +151,21 @@ export default function App() {
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
-  const showToast = useCallback((text: string, tone: 'success' | 'error') => {
-    const id = Date.now();
-    setToast({ id, text, tone });
-    window.setTimeout(() => {
-      setToast((curr) => (curr?.id === id ? null : curr));
-    }, 3500);
-  }, []);
+  // Sync scheduled native Android/Capacitor notifications when data/settings/portal change
+  useEffect(() => {
+    if (data.loading) return;
+    void syncNativeScheduledNotifications(alertSettings, studentPortal, data.routine, data.ctRoutine);
+  }, [alertSettings, studentPortal, data.routine, data.ctRoutine, data.loading]);
+
+  // Check web/PWA due class & CT alerts every 30s
+  useEffect(() => {
+    if (data.loading || !alertSettings.enabled) return;
+    checkWebDueAlerts(alertSettings, studentPortal, data.routine, data.ctRoutine, showToast);
+    const id = window.setInterval(() => {
+      checkWebDueAlerts(alertSettings, studentPortal, data.routine, data.ctRoutine, showToast);
+    }, 30000);
+    return () => window.clearInterval(id);
+  }, [alertSettings, studentPortal, data.routine, data.ctRoutine, data.loading, showToast]);
 
   const handleInstallPWA = async () => {
     if (!installPrompt) return;
@@ -118,9 +207,11 @@ export default function App() {
         updatedCtCount={updatedCtCount}
         isCR={data.isCR}
         crDisplayName={data.crDisplayName}
+        alertsEnabled={alertSettings.enabled}
         liveConnected={data.liveConnected}
         darkMode={darkMode}
         onToggleDark={() => setDarkMode((d) => !d)}
+        onOpenAlerts={() => setAlertsModalOpen(true)}
         onOpenCR={() => handleNavigateMore('admin')}
         onRefresh={() => {
           void data.refresh();
@@ -176,6 +267,8 @@ export default function App() {
                 onChangeSubTab={setRoutineSubTab}
                 studentPortal={studentPortal}
                 onChangePortal={handleChangePortal}
+                alertsEnabled={alertSettings.enabled}
+                onOpenAlerts={() => setAlertsModalOpen(true)}
                 isCR={data.isCR}
                 crName={data.crDisplayName}
                 onRefresh={() => void data.refresh()}
@@ -208,6 +301,8 @@ export default function App() {
                 sessionUserId={data.session?.user?.id ?? null}
                 sessionEmail={data.session?.user?.email ?? null}
                 editHistory={data.editHistory}
+                alertsEnabled={alertSettings.enabled}
+                onOpenAlerts={() => setAlertsModalOpen(true)}
                 canInstallPWA={!!installPrompt}
                 onInstallPWA={() => void handleInstallPWA()}
                 onRefresh={() => void data.refresh()}
@@ -219,6 +314,17 @@ export default function App() {
           </>
         )}
       </Layout>
+
+      <AlertsModal
+        open={alertsModalOpen}
+        onClose={() => setAlertsModalOpen(false)}
+        settings={alertSettings}
+        onChange={handleChangeAlerts}
+        portal={studentPortal}
+        routine={data.routine}
+        ctRoutine={data.ctRoutine}
+        onToast={showToast}
+      />
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </>

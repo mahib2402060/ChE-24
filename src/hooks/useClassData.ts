@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import type {
@@ -28,7 +28,17 @@ const DEFAULT_SETTINGS: ClassSettings = {
   updated_by: 'CR 1',
 };
 
-export function useClassData() {
+export interface RealtimeAlertEvent {
+  table: 'class_routine' | 'ct_routine' | 'notices';
+  eventType: string;
+  record: Record<string, unknown>;
+}
+
+export function useClassData(onRealtimeChange?: (event: RealtimeAlertEvent) => void) {
+  const onRealtimeRef = useRef(onRealtimeChange);
+  useEffect(() => {
+    onRealtimeRef.current = onRealtimeChange;
+  }, [onRealtimeChange]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [liveConnected, setLiveConnected] = useState(false);
@@ -192,9 +202,36 @@ export function useClassData() {
     const channel = supabase
       .channel('classhub-live-sync')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'class_settings' }, () => void fetchAll(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'notices' }, () => void fetchAll(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'class_routine' }, () => void fetchAll(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'ct_routine' }, () => void fetchAll(true))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notices' }, (payload) => {
+        void fetchAll(true);
+        if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          onRealtimeRef.current?.({
+            table: 'notices',
+            eventType: payload.eventType,
+            record: (payload.new || {}) as Record<string, unknown>,
+          });
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'class_routine' }, (payload) => {
+        void fetchAll(true);
+        if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          onRealtimeRef.current?.({
+            table: 'class_routine',
+            eventType: payload.eventType,
+            record: (payload.new || {}) as Record<string, unknown>,
+          });
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ct_routine' }, (payload) => {
+        void fetchAll(true);
+        if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          onRealtimeRef.current?.({
+            table: 'ct_routine',
+            eventType: payload.eventType,
+            record: (payload.new || {}) as Record<string, unknown>,
+          });
+        }
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'resources' }, () => void fetchAll(true))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'assignments' }, () => void fetchAll(true))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'faculty' }, () => void fetchAll(true))
