@@ -6,6 +6,7 @@ export type ResourceType = 'slides' | 'notes' | 'pdf' | 'book' | 'video' | 'driv
 export type AssignmentPriority = 'high' | 'normal' | 'low';
 export type LinkCategory = 'group' | 'drive' | 'classroom' | 'portal' | 'other';
 export type EditAction = 'created' | 'updated' | 'deleted';
+export type Subsection = 'ALL' | 'A1' | 'A2';
 
 export interface ClassSettings {
   id: number;
@@ -43,6 +44,7 @@ export interface ClassRoutineSlot {
   room: string;
   class_type: ClassType;
   status: ClassStatus;
+  subsection: Subsection;
   note: string | null;
   updated_at: string;
   updated_by: string;
@@ -59,6 +61,7 @@ export interface CTExam {
   syllabus: string;
   marks: number | null;
   status: CTStatus;
+  subsection: Subsection;
   update_note: string | null;
   updated_at: string;
   updated_by: string;

@@ -8,7 +8,7 @@ import { ResourceArena } from './components/ResourceArena';
 import { RoutineArena } from './components/RoutineArena';
 import { Toast, type ToastMessage } from './components/Toast';
 import { useClassData } from './hooks/useClassData';
-import type { AppTab, MoreSection } from './types/database';
+import type { AppTab, MoreSection, Subsection } from './types/database';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -23,6 +23,24 @@ export default function App() {
   const [moreSection, setMoreSection] = useState<MoreSection>('menu');
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [studentPortal, setStudentPortal] = useState<Subsection>(() => {
+    try {
+      const saved = localStorage.getItem('classhub_student_portal_v1');
+      if (saved === 'A1' || saved === 'A2' || saved === 'ALL') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'A1';
+  });
+
+  const handleChangePortal = useCallback((portal: Subsection) => {
+    setStudentPortal(portal);
+    try {
+      localStorage.setItem('classhub_student_portal_v1', portal);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
@@ -133,6 +151,8 @@ export default function App() {
                 polls={data.polls}
                 pollOptions={data.pollOptions}
                 pollVotes={data.pollVotes}
+                studentPortal={studentPortal}
+                onChangePortal={handleChangePortal}
                 canInstallPWA={!!installPrompt}
                 onInstallPWA={() => void handleInstallPWA()}
                 onNavigateTab={handleSelectTab}
@@ -154,6 +174,8 @@ export default function App() {
                 ctRoutine={data.ctRoutine}
                 subTab={routineSubTab}
                 onChangeSubTab={setRoutineSubTab}
+                studentPortal={studentPortal}
+                onChangePortal={handleChangePortal}
                 isCR={data.isCR}
                 crName={data.crDisplayName}
                 onRefresh={() => void data.refresh()}

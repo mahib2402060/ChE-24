@@ -2,14 +2,16 @@ import {
   AlertTriangle,
   CalendarClock,
   Clock,
+  Coffee,
   MapPin,
   Pencil,
   Plus,
   Sparkles,
   Trash2,
   UserCheck,
+  Users,
 } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import {
   CLASS_DAYS,
   DAY_NAMES,
@@ -21,7 +23,14 @@ import {
   timeToMinutes,
 } from '../lib/format';
 import { logEditHistory, supabase } from '../lib/supabase';
-import type { ClassRoutineSlot, ClassStatus, ClassType, CTExam, CTStatus } from '../types/database';
+import type {
+  ClassRoutineSlot,
+  ClassStatus,
+  ClassType,
+  CTExam,
+  CTStatus,
+  Subsection,
+} from '../types/database';
 import { inputCls, labelCls, ModalForm, primaryBtnCls, secondaryBtnCls } from './ModalForm';
 
 interface RoutineArenaProps {
@@ -29,6 +38,8 @@ interface RoutineArenaProps {
   ctRoutine: CTExam[];
   subTab: 'class' | 'ct';
   onChangeSubTab: (tab: 'class' | 'ct') => void;
+  studentPortal: Subsection;
+  onChangePortal: (portal: Subsection) => void;
   isCR: boolean;
   crName: string;
   onRefresh: () => void;
@@ -47,11 +58,28 @@ const TYPE_BADGE: Record<ClassType, string> = {
   tutorial: 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
 };
 
+const PORTAL_BADGE: Record<Subsection, { label: string; cls: string }> = {
+  A1: {
+    label: 'A1 Portal',
+    cls: 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300',
+  },
+  A2: {
+    label: 'A2 Portal',
+    cls: 'bg-violet-100 text-violet-800 dark:bg-violet-500/20 dark:text-violet-300',
+  },
+  ALL: {
+    label: 'A1 + A2',
+    cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+  },
+};
+
 export function RoutineArena({
   routine,
   ctRoutine,
   subTab,
   onChangeSubTab,
+  studentPortal,
+  onChangePortal,
   isCR,
   crName,
   onRefresh,
@@ -61,21 +89,22 @@ export function RoutineArena({
   const todayDay = now.getDay();
   const nowMins = now.getHours() * 60 + now.getMinutes();
 
-  const defaultDay = (CLASS_DAYS as readonly number[]).includes(todayDay) ? todayDay : 0;
+  const defaultDay = (CLASS_DAYS as readonly number[]).includes(todayDay) ? todayDay : 6;
   const [selectedDay, setSelectedDay] = useState<number>(defaultDay);
 
   // Class modal state
   const [classModalOpen, setClassModalOpen] = useState(false);
   const [editingClass, setEditingClass] = useState<ClassRoutineSlot | null>(null);
-  const [cDay, setCDay] = useState(0);
+  const [cDay, setCDay] = useState(6);
   const [cStart, setCStart] = useState('09:00');
-  const [cEnd, setCEnd] = useState('10:30');
+  const [cEnd, setCEnd] = useState('09:55');
   const [cCode, setCCode] = useState('');
   const [cTitle, setCTitle] = useState('');
   const [cInstructor, setCInstructor] = useState('');
   const [cRoom, setCRoom] = useState('');
   const [cType, setCType] = useState<ClassType>('lecture');
   const [cStatus, setCStatus] = useState<ClassStatus>('scheduled');
+  const [cSubsection, setCSubsection] = useState<Subsection>('ALL');
   const [cNote, setCNote] = useState('');
 
   // CT modal state
@@ -90,30 +119,45 @@ export function RoutineArena({
   const [ctSyllabus, setCtSyllabus] = useState('');
   const [ctMarks, setCtMarks] = useState('20');
   const [ctStatus, setCtStatus] = useState<CTStatus>('scheduled');
+  const [ctSubsection, setCtSubsection] = useState<Subsection>('ALL');
   const [ctNote, setCtNote] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const daySlots = routine
-    .filter((r) => r.day_of_week === selectedDay)
-    .sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
+  const portalRoutine = routine.filter(
+    (r) => studentPortal === 'ALL' || r.subsection === 'ALL' || r.subsection === studentPortal
+  );
 
-  const sortedCTs = [...ctRoutine].sort((a, b) => {
-    if (a.status === 'completed' && b.status !== 'completed') return 1;
-    if (b.status === 'completed' && a.status !== 'completed') return -1;
-    return a.exam_date.localeCompare(b.exam_date);
-  });
+  const daySlots = portalRoutine
+    .filter((r) => r.day_of_week === selectedDay)
+    .sort((a, b) => {
+      const tDiff = timeToMinutes(a.start_time) - timeToMinutes(b.start_time);
+      if (tDiff !== 0) return tDiff;
+      const order: Record<Subsection, number> = { A1: 0, A2: 1, ALL: 2 };
+      const sDiff = (order[a.subsection] ?? 2) - (order[b.subsection] ?? 2);
+      if (sDiff !== 0) return sDiff;
+      return a.course_code.localeCompare(b.course_code);
+    });
+
+  const sortedCTs = ctRoutine
+    .filter((c) => studentPortal === 'ALL' || c.subsection === 'ALL' || c.subsection === studentPortal)
+    .sort((a, b) => {
+      if (a.status === 'completed' && b.status !== 'completed') return 1;
+      if (b.status === 'completed' && a.status !== 'completed') return -1;
+      return a.exam_date.localeCompare(b.exam_date);
+    });
 
   const openCreateClass = () => {
     setEditingClass(null);
     setCDay(selectedDay);
     setCStart('09:00');
-    setCEnd('10:30');
+    setCEnd('09:55');
     setCCode('');
     setCTitle('');
     setCInstructor('');
     setCRoom('');
     setCType('lecture');
     setCStatus('scheduled');
+    setCSubsection(studentPortal);
     setCNote('');
     setClassModalOpen(true);
   };
@@ -129,6 +173,7 @@ export function RoutineArena({
     setCRoom(slot.room);
     setCType(slot.class_type);
     setCStatus(slot.status);
+    setCSubsection(slot.subsection || 'ALL');
     setCNote(slot.note ?? '');
     setClassModalOpen(true);
   };
@@ -140,12 +185,13 @@ export function RoutineArena({
       day_of_week: cDay,
       start_time: cStart,
       end_time: cEnd,
-      course_code: cCode.trim().toUpperCase(),
+      course_code: cCode.trim(),
       course_title: cTitle.trim(),
       instructor: cInstructor.trim(),
       room: cRoom.trim(),
       class_type: cType,
       status: cStatus,
+      subsection: cSubsection,
       note: cNote.trim() || null,
       updated_by: crName || 'CR',
     };
@@ -157,7 +203,12 @@ export function RoutineArena({
       onToast(res.error.message, 'error');
       return;
     }
-    void logEditHistory('Class Routine', editingClass ? 'updated' : 'created', `${payload.course_code} (${DAY_SHORT[cDay]})`, crName);
+    void logEditHistory(
+      'Class Routine',
+      editingClass ? 'updated' : 'created',
+      `${payload.course_code} (${DAY_SHORT[cDay]} · ${payload.subsection})`,
+      crName
+    );
     setSelectedDay(cDay);
     setClassModalOpen(false);
     onToast(editingClass ? 'Class slot updated!' : 'Class added to routine!', 'success');
@@ -184,6 +235,7 @@ export function RoutineArena({
     setCtSyllabus('');
     setCtMarks('20');
     setCtStatus('scheduled');
+    setCtSubsection(studentPortal);
     setCtNote('');
     setCtModalOpen(true);
   };
@@ -199,6 +251,7 @@ export function RoutineArena({
     setCtSyllabus(ct.syllabus);
     setCtMarks(ct.marks != null ? String(ct.marks) : '');
     setCtStatus(ct.status);
+    setCtSubsection(ct.subsection || 'ALL');
     setCtNote(ct.update_note ?? '');
     setCtModalOpen(true);
   };
@@ -207,7 +260,7 @@ export function RoutineArena({
     e.preventDefault();
     setSaving(true);
     const payload = {
-      course_code: ctCode.trim().toUpperCase(),
+      course_code: ctCode.trim(),
       course_title: ctTitle.trim(),
       ct_label: ctLabel.trim() || 'CT',
       exam_date: ctDate,
@@ -216,6 +269,7 @@ export function RoutineArena({
       syllabus: ctSyllabus.trim(),
       marks: ctMarks ? Number(ctMarks) : null,
       status: ctStatus,
+      subsection: ctSubsection,
       update_note: ctNote.trim() || null,
       updated_by: crName || 'CR',
     };
@@ -227,7 +281,12 @@ export function RoutineArena({
       onToast(res.error.message, 'error');
       return;
     }
-    void logEditHistory('CT Routine', editingCT ? 'updated' : 'created', `${payload.course_code} ${payload.ct_label}`, crName);
+    void logEditHistory(
+      'CT Routine',
+      editingCT ? 'updated' : 'created',
+      `${payload.course_code} ${payload.ct_label} (${payload.subsection})`,
+      crName
+    );
     setCtModalOpen(false);
     onToast(editingCT ? 'CT schedule updated!' : 'CT added to routine!', 'success');
     onRefresh();
@@ -242,7 +301,10 @@ export function RoutineArena({
     onRefresh();
   };
 
-  const updatedCount = ctRoutine.filter((c) => c.status === 'updated' || c.status === 'postponed').length;
+  const updatedCount = sortedCTs.filter((c) => c.status === 'updated' || c.status === 'postponed').length;
+
+  const hasMorning = daySlots.some((s) => timeToMinutes(s.start_time) < 13 * 60);
+  const firstAfternoonIdx = hasMorning ? daySlots.findIndex((s) => timeToMinutes(s.start_time) >= 14 * 60) : -1;
 
   return (
     <div className="space-y-4">
@@ -273,7 +335,9 @@ export function RoutineArena({
             {updatedCount > 0 && (
               <span
                 className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                  subTab === 'ct' ? 'bg-amber-300 text-amber-950' : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                  subTab === 'ct'
+                    ? 'bg-amber-300 text-amber-950'
+                    : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
                 }`}
               >
                 {updatedCount}
@@ -294,6 +358,56 @@ export function RoutineArena({
         )}
       </div>
 
+      {/* Dedicated A1 / A2 Routine Portals Selector */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <Users className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
+            Routine Portal
+          </div>
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            {studentPortal === 'A1' && 'Showing A1 classes (shared + A1 labs)'}
+            {studentPortal === 'A2' && 'Showing A2 classes (shared + A2 labs)'}
+            {studentPortal === 'ALL' && 'Showing both A1 & A2 schedules'}
+          </span>
+        </div>
+        <div className="mt-2.5 grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => onChangePortal('A1')}
+            className={`rounded-xl border px-3 py-2.5 text-center text-sm font-extrabold transition ${
+              studentPortal === 'A1'
+                ? 'border-sky-500 bg-sky-600 text-white shadow-sm'
+                : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+            }`}
+          >
+            A1 Portal
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangePortal('A2')}
+            className={`rounded-xl border px-3 py-2.5 text-center text-sm font-extrabold transition ${
+              studentPortal === 'A2'
+                ? 'border-violet-500 bg-violet-600 text-white shadow-sm'
+                : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-violet-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+            }`}
+          >
+            A2 Portal
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangePortal('ALL')}
+            className={`rounded-xl border px-3 py-2.5 text-center text-sm font-extrabold transition ${
+              studentPortal === 'ALL'
+                ? 'border-slate-900 bg-slate-900 text-white shadow-sm dark:border-white dark:bg-white dark:text-slate-900'
+                : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+            }`}
+          >
+            All (A1+A2)
+          </button>
+        </div>
+      </div>
+
       {/* CLASS ROUTINE */}
       {subTab === 'class' ? (
         <div className="space-y-4">
@@ -301,7 +415,7 @@ export function RoutineArena({
             {CLASS_DAYS.map((dayIdx) => {
               const isSelected = selectedDay === dayIdx;
               const isToday = todayDay === dayIdx;
-              const count = routine.filter((r) => r.day_of_week === dayIdx).length;
+              const count = portalRoutine.filter((r) => r.day_of_week === dayIdx).length;
               return (
                 <button
                   key={dayIdx}
@@ -328,107 +442,123 @@ export function RoutineArena({
 
           <div className="space-y-3">
             {daySlots.length > 0 ? (
-              daySlots.map((slot) => {
+              daySlots.map((slot, idx) => {
                 const startM = timeToMinutes(slot.start_time);
                 const endM = timeToMinutes(slot.end_time);
-                const isLive = selectedDay === todayDay && nowMins >= startM && nowMins <= endM && slot.status !== 'cancelled';
+                const isLive =
+                  selectedDay === todayDay && nowMins >= startM && nowMins <= endM && slot.status !== 'cancelled';
                 const isCancelled = slot.status === 'cancelled';
+                const portalMeta = PORTAL_BADGE[slot.subsection || 'ALL'];
 
                 return (
-                  <div
-                    key={slot.id}
-                    className={`rounded-2xl border border-l-4 p-4 shadow-xs transition sm:p-5 ${TYPE_ACCENT[slot.class_type]} ${
-                      isCancelled
-                        ? 'border-slate-200 bg-slate-100/70 opacity-75 dark:border-slate-800 dark:bg-slate-900/50'
-                        : isLive
-                          ? 'border-brand-300 bg-brand-50/40 dark:border-brand-500/40 dark:bg-brand-500/5'
-                          : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">
-                          {formatTime12(slot.start_time)} – {formatTime12(slot.end_time)}
+                  <Fragment key={slot.id}>
+                    {idx === firstAfternoonIdx && (
+                      <div className="flex items-center gap-3 py-1">
+                        <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          <Coffee className="h-3.5 w-3.5 text-amber-500" />
+                          Break Period · 1:00 PM – 2:00 PM
                         </span>
-                        <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${TYPE_BADGE[slot.class_type]}`}>
-                          {slot.class_type}
+                        <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+                      </div>
+                    )}
+                    <div
+                      className={`rounded-2xl border border-l-4 p-4 shadow-xs transition sm:p-5 ${TYPE_ACCENT[slot.class_type]} ${
+                        isCancelled
+                          ? 'border-slate-200 bg-slate-100/70 opacity-75 dark:border-slate-800 dark:bg-slate-900/50'
+                          : isLive
+                            ? 'border-brand-300 bg-brand-50/40 dark:border-brand-500/40 dark:bg-brand-500/5'
+                            : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">
+                            {formatTime12(slot.start_time)} – {formatTime12(slot.end_time)}
+                          </span>
+                          <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${TYPE_BADGE[slot.class_type]}`}>
+                            {slot.class_type}
+                          </span>
+                          <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${portalMeta.cls}`}>
+                            {portalMeta.label}
+                          </span>
+                          {isLive && (
+                            <span className="rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-extrabold uppercase text-white">
+                              Live Now
+                            </span>
+                          )}
+                          {slot.status === 'rescheduled' && (
+                            <span className="rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold uppercase text-amber-950">
+                              Rescheduled
+                            </span>
+                          )}
+                          {isCancelled && (
+                            <span className="rounded-md bg-rose-500 px-2 py-0.5 text-[10px] font-extrabold uppercase text-white">
+                              Cancelled
+                            </span>
+                          )}
+                        </div>
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          {slot.course_code}
                         </span>
-                        {isLive && (
-                          <span className="rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-extrabold uppercase text-white">
-                            Live Now
+                      </div>
+
+                      <h3
+                        className={`mt-2 font-display text-base font-bold sm:text-lg ${
+                          isCancelled ? 'line-through text-slate-500' : 'text-slate-900 dark:text-white'
+                        }`}
+                      >
+                        {slot.course_title}
+                      </h3>
+
+                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium text-slate-600 dark:text-slate-400">
+                        {slot.room && (
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                            {slot.room}
                           </span>
                         )}
-                        {slot.status === 'rescheduled' && (
-                          <span className="rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold uppercase text-amber-950">
-                            Rescheduled
-                          </span>
-                        )}
-                        {isCancelled && (
-                          <span className="rounded-md bg-rose-500 px-2 py-0.5 text-[10px] font-extrabold uppercase text-white">
-                            Cancelled
+                        {slot.instructor && (
+                          <span className="inline-flex items-center gap-1">
+                            <UserCheck className="h-3.5 w-3.5 text-slate-400" />
+                            {slot.instructor}
                           </span>
                         )}
                       </div>
-                      <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                        {slot.course_code}
-                      </span>
-                    </div>
 
-                    <h3
-                      className={`mt-2 font-display text-base font-bold sm:text-lg ${
-                        isCancelled ? 'line-through text-slate-500' : 'text-slate-900 dark:text-white'
-                      }`}
-                    >
-                      {slot.course_title}
-                    </h3>
+                      {slot.note && (
+                        <p className="mt-2.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+                          Note: {slot.note}
+                        </p>
+                      )}
 
-                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium text-slate-600 dark:text-slate-400">
-                      {slot.room && (
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                          {slot.room}
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-slate-400 dark:border-slate-800">
+                        <span>
+                          Edited by <strong className="font-semibold text-slate-600 dark:text-slate-300">{slot.updated_by || 'CR 1'}</strong> · {formatRelativeTime(slot.updated_at)}
                         </span>
-                      )}
-                      {slot.instructor && (
-                        <span className="inline-flex items-center gap-1">
-                          <UserCheck className="h-3.5 w-3.5 text-slate-400" />
-                          {slot.instructor}
-                        </span>
-                      )}
+                        {isCR && (
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openEditClass(slot)}
+                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-brand-600 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-500/15"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void deleteClass(slot)}
+                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Delete
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
-
-                    {slot.note && (
-                      <p className="mt-2.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-                        Note: {slot.note}
-                      </p>
-                    )}
-
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-slate-400 dark:border-slate-800">
-                      <span>
-                        Edited by <strong className="font-semibold text-slate-600 dark:text-slate-300">{slot.updated_by || 'CR 1'}</strong> · {formatRelativeTime(slot.updated_at)}
-                      </span>
-                      {isCR && (
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openEditClass(slot)}
-                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-brand-600 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-500/15"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void deleteClass(slot)}
-                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Delete
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                  </Fragment>
                 );
               })
             ) : (
@@ -450,6 +580,7 @@ export function RoutineArena({
               const cd = formatDateCountdown(ct.exam_date);
               const isHighlighted = ct.status === 'updated' || ct.status === 'postponed';
               const isDone = ct.status === 'completed';
+              const portalMeta = PORTAL_BADGE[ct.subsection || 'ALL'];
 
               return (
                 <article
@@ -466,6 +597,9 @@ export function RoutineArena({
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[11px] font-bold text-white dark:bg-white dark:text-slate-900">
                         {ct.course_code} · {ct.ct_label}
+                      </span>
+                      <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${portalMeta.cls}`}>
+                        {portalMeta.label}
                       </span>
                       {ct.status === 'updated' && (
                         <span className="inline-flex items-center gap-1 rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold uppercase text-amber-950">
@@ -605,46 +739,56 @@ export function RoutineArena({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Course Code *</label>
-              <input required value={cCode} onChange={(e) => setCCode(e.target.value)} placeholder="CSE-201" className={inputCls} />
+              <input required value={cCode} onChange={(e) => setCCode(e.target.value)} placeholder="ChE 205" className={inputCls} />
             </div>
             <div>
               <label className={labelCls}>Room</label>
-              <input value={cRoom} onChange={(e) => setCRoom(e.target.value)} placeholder="Room 302" className={inputCls} />
+              <input value={cRoom} onChange={(e) => setCRoom(e.target.value)} placeholder="R-255" className={inputCls} />
             </div>
           </div>
 
           <div>
             <label className={labelCls}>Course Title *</label>
-            <input required value={cTitle} onChange={(e) => setCTitle(e.target.value)} placeholder="Data Structures" className={inputCls} />
+            <input required value={cTitle} onChange={(e) => setCTitle(e.target.value)} placeholder="Chemical Engineering" className={inputCls} />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Instructor</label>
-              <input value={cInstructor} onChange={(e) => setCInstructor(e.target.value)} placeholder="Dr. Rahman" className={inputCls} />
+              <input value={cInstructor} onChange={(e) => setCInstructor(e.target.value)} placeholder="NM / IAK / KB" className={inputCls} />
             </div>
             <div>
               <label className={labelCls}>Type</label>
               <select value={cType} onChange={(e) => setCType(e.target.value as ClassType)} className={inputCls}>
                 <option value="lecture">Lecture</option>
-                <option value="lab">Lab</option>
+                <option value="lab">Lab / Sessional</option>
                 <option value="tutorial">Tutorial</option>
               </select>
             </div>
           </div>
 
-          <div>
-            <label className={labelCls}>Status</label>
-            <select value={cStatus} onChange={(e) => setCStatus(e.target.value as ClassStatus)} className={inputCls}>
-              <option value="scheduled">Scheduled (Normal)</option>
-              <option value="rescheduled">Rescheduled</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>Portal / Subsection</label>
+              <select value={cSubsection} onChange={(e) => setCSubsection(e.target.value as Subsection)} className={inputCls}>
+                <option value="ALL">Both (A1 & A2)</option>
+                <option value="A1">A1 Portal Only</option>
+                <option value="A2">A2 Portal Only</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Status</label>
+              <select value={cStatus} onChange={(e) => setCStatus(e.target.value as ClassStatus)} className={inputCls}>
+                <option value="scheduled">Scheduled (Normal)</option>
+                <option value="rescheduled">Rescheduled</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
           </div>
 
           <div>
             <label className={labelCls}>CR Note</label>
-            <input value={cNote} onChange={(e) => setCNote(e.target.value)} placeholder="Optional note (e.g. bring laptop)" className={inputCls} />
+            <input value={cNote} onChange={(e) => setCNote(e.target.value)} placeholder="Optional note" className={inputCls} />
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
@@ -669,7 +813,7 @@ export function RoutineArena({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>Course Code *</label>
-              <input required value={ctCode} onChange={(e) => setCtCode(e.target.value)} placeholder="CSE-201" className={inputCls} />
+              <input required value={ctCode} onChange={(e) => setCtCode(e.target.value)} placeholder="ChE 205" className={inputCls} />
             </div>
             <div>
               <label className={labelCls}>CT Label *</label>
@@ -679,7 +823,7 @@ export function RoutineArena({
 
           <div>
             <label className={labelCls}>Course Title *</label>
-            <input required value={ctTitle} onChange={(e) => setCtTitle(e.target.value)} placeholder="Data Structures" className={inputCls} />
+            <input required value={ctTitle} onChange={(e) => setCtTitle(e.target.value)} placeholder="Chemical Engineering" className={inputCls} />
           </div>
 
           <div className="grid grid-cols-3 gap-3">
@@ -697,10 +841,18 @@ export function RoutineArena({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <div>
               <label className={labelCls}>Room</label>
-              <input value={ctRoom} onChange={(e) => setCtRoom(e.target.value)} placeholder="Room 304" className={inputCls} />
+              <input value={ctRoom} onChange={(e) => setCtRoom(e.target.value)} placeholder="R-255" className={inputCls} />
+            </div>
+            <div>
+              <label className={labelCls}>Portal</label>
+              <select value={ctSubsection} onChange={(e) => setCtSubsection(e.target.value as Subsection)} className={inputCls}>
+                <option value="ALL">Both (A1 & A2)</option>
+                <option value="A1">A1 Only</option>
+                <option value="A2">A2 Only</option>
+              </select>
             </div>
             <div>
               <label className={labelCls}>Status</label>
@@ -720,7 +872,7 @@ export function RoutineArena({
 
           <div>
             <label className={labelCls}>Update Note (Optional)</label>
-            <input value={ctNote} onChange={(e) => setCtNote(e.target.value)} placeholder="e.g., Room changed from 302 to 304" className={inputCls} />
+            <input value={ctNote} onChange={(e) => setCtNote(e.target.value)} placeholder="e.g., Room changed to R-256" className={inputCls} />
           </div>
 
           <div className="flex justify-end gap-2 pt-2">

@@ -36,6 +36,7 @@ import type {
   PollOption,
   PollVote,
   ResourceItem,
+  Subsection,
 } from '../types/database';
 
 interface HomeDashboardProps {
@@ -47,6 +48,8 @@ interface HomeDashboardProps {
   polls: Poll[];
   pollOptions: PollOption[];
   pollVotes: PollVote[];
+  studentPortal: Subsection;
+  onChangePortal: (portal: Subsection) => void;
   canInstallPWA: boolean;
   onInstallPWA: () => void;
   onNavigateTab: (tab: AppTab, routineSubTab?: 'class' | 'ct') => void;
@@ -62,6 +65,8 @@ export function HomeDashboard({
   polls,
   pollOptions,
   pollVotes,
+  studentPortal,
+  onChangePortal,
   canInstallPWA,
   onInstallPWA,
   onNavigateTab,
@@ -71,7 +76,14 @@ export function HomeDashboard({
   const todayDay = now.getDay();
   const nowMins = now.getHours() * 60 + now.getMinutes();
 
-  const todaysClasses = routine
+  const portalRoutine = routine.filter(
+    (r) => studentPortal === 'ALL' || r.subsection === 'ALL' || r.subsection === studentPortal
+  );
+  const portalCTs = ctRoutine.filter(
+    (c) => studentPortal === 'ALL' || c.subsection === 'ALL' || c.subsection === studentPortal
+  );
+
+  const todaysClasses = portalRoutine
     .filter((r) => r.day_of_week === todayDay && r.status !== 'cancelled')
     .sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
 
@@ -88,7 +100,7 @@ export function HomeDashboard({
   } else {
     for (let offset = 1; offset <= 7; offset++) {
       const d = (todayDay + offset) % 7;
-      const daySlots = routine
+      const daySlots = portalRoutine
         .filter((r) => r.day_of_week === d && r.status !== 'cancelled')
         .sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
       if (daySlots.length > 0) {
@@ -103,11 +115,11 @@ export function HomeDashboard({
   }
 
   const pinnedNotice = notices.find((n) => n.is_pinned) || notices[0] || null;
-  const upcomingCTs = ctRoutine
+  const upcomingCTs = portalCTs
     .filter((c) => c.status !== 'completed' && getDaysUntilDate(c.exam_date) >= 0)
     .sort((a, b) => a.exam_date.localeCompare(b.exam_date));
   const nextCT = upcomingCTs[0] || null;
-  const updatedCTCount = ctRoutine.filter((c) => c.status === 'updated' || c.status === 'postponed').length;
+  const updatedCTCount = portalCTs.filter((c) => c.status === 'updated' || c.status === 'postponed').length;
 
   const upcomingAssignments = assignments
     .filter((a) => new Date(a.due_at).getTime() >= Date.now() - 86400000)
@@ -147,14 +159,30 @@ export function HomeDashboard({
         <div className="pointer-events-none absolute -bottom-14 -left-10 h-40 w-40 rounded-full bg-sky-400/20 blur-2xl" />
 
         <div className="relative flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold backdrop-blur-sm">
-            {upcomingClass?.state === 'now' ? (
-              <Radio className="h-3.5 w-3.5 animate-pulse text-emerald-300" />
-            ) : (
-              <CalendarClock className="h-3.5 w-3.5 text-sky-200" />
-            )}
-            {upcomingClass ? upcomingClass.dayLabel : 'Class Routine'}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold backdrop-blur-sm">
+              {upcomingClass?.state === 'now' ? (
+                <Radio className="h-3.5 w-3.5 animate-pulse text-emerald-300" />
+              ) : (
+                <CalendarClock className="h-3.5 w-3.5 text-sky-200" />
+              )}
+              {upcomingClass ? upcomingClass.dayLabel : 'Class Routine'}
+            </span>
+            <div className="inline-flex rounded-full bg-white/15 p-0.5 text-[11px] font-bold backdrop-blur-sm">
+              {(['A1', 'A2', 'ALL'] as Subsection[]).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => onChangePortal(p)}
+                  className={`rounded-full px-2.5 py-0.5 transition ${
+                    studentPortal === p ? 'bg-white text-brand-700 shadow-xs' : 'text-white/85 hover:text-white'
+                  }`}
+                >
+                  {p === 'ALL' ? 'All' : p}
+                </button>
+              ))}
+            </div>
+          </div>
           <button
             type="button"
             onClick={() => onNavigateTab('routine', 'class')}
@@ -174,6 +202,11 @@ export function HomeDashboard({
               <span className="rounded-lg bg-white/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-sky-100">
                 {upcomingClass.slot.class_type}
               </span>
+              {upcomingClass.slot.subsection !== 'ALL' && (
+                <span className="rounded-lg bg-amber-300 px-2 py-0.5 text-[11px] font-extrabold text-amber-950">
+                  {upcomingClass.slot.subsection}
+                </span>
+              )}
               {upcomingClass.slot.status === 'rescheduled' && (
                 <span className="rounded-lg bg-amber-400 px-2 py-0.5 text-[11px] font-bold uppercase text-amber-950">
                   Rescheduled

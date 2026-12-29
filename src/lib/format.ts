@@ -1,6 +1,6 @@
 export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 export const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
-export const CLASS_DAYS = [0, 1, 2, 3, 4, 6] as const;
+export const CLASS_DAYS = [6, 0, 1, 2, 3, 4] as const;
 
 export function formatTime12(timeStr: string): string {
   const [hStr, mStr] = timeStr.split(':');
