@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ClassHub CR</string>
+    <string name="title_activity_main">ClassHub CR</string>
+    <string name="package_name">com.classhub.cr</string>
+    <string name="custom_url_scheme">com.classhub.cr</string>
+</resources>
